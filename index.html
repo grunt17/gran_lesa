@@ -62,7 +62,7 @@ window.GRANLES = Object.freeze({
   leadEnabled: false,
   botUsername: '',
   contact: {},
-  social: { telegram: 'https://t.me/GranLesa_bot?start=website' },
+  social: {},
 });
 
 (() => {
@@ -77,6 +77,8 @@ window.GRANLES = Object.freeze({
   const params = new URLSearchParams(location.search);
   const select = (query) => document.querySelector(query);
   const all = (query) => [...document.querySelectorAll(query)];
+  const telegram = `https://t.me/${config.botUsername || 'GranLesaDemoBot'}`;
+  const contactPhone = '+79950093945';
   const ecosystem = config.ecosystemApi?.replace(/\/$/, '') || '';
   const ecosystemConfig = ecosystem ? fetch(ecosystem + '/api/v1/public/config', {
     signal: AbortSignal.timeout(6000),
@@ -84,11 +86,9 @@ window.GRANLES = Object.freeze({
     if (!response.ok) throw new Error();
     return response.json();
   }).catch(() => null) : Promise.resolve(null);
-  if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(config.botUsername ?? '') && /bot$/i.test(config.botUsername)) {
-    for (const button of all('[data-bot-start]')) {
-      button.href = `https://t.me/${config.botUsername}?start=${encodeURIComponent(`site__${button.dataset.botStart}`)}`;
-      button.hidden = false;
-    }
+  for (const button of all('[data-bot-start]')) {
+    button.href = telegram + '?' + new URLSearchParams({start: `site__${button.dataset.botStart}`});
+    button.hidden = false;
   }
   const money = new Intl.NumberFormat('ru-RU', {
     style: 'currency', currency: 'RUB', maximumFractionDigits: 0,
@@ -119,15 +119,45 @@ window.GRANLES = Object.freeze({
     });
   }
 
-  const whatsapp = 'https://wa.me/79950093945?' + new URLSearchParams({
+  const whatsapp = 'https://wa.me/' + contactPhone.slice(1) + '?' + new URLSearchParams({
     text: 'Здравствуйте! Хочу обсудить проект строительства дома с компанией „Грань Леса“.',
   });
+
+  function bindMaxPhone(button, status) {
+    button.addEventListener('click', async () => {
+      const instructions = `Найдите ${contactPhone} в разделе «Контакты» приложения MAX.`;
+      status.textContent = instructions;
+      try {
+        await navigator.clipboard.writeText(contactPhone);
+        status.textContent = 'Номер скопирован. ' + instructions;
+      } catch {
+        // The visible number is also available when clipboard access is denied.
+      }
+    });
+  }
+
   async function bindContacts() {
     const settings = await ecosystemConfig;
+    const maxUrl = config.social?.max || settings?.max;
+    const links = {telegram: telegram + '?start=website', whatsapp, max: maxUrl};
     for (const item of all('[data-channel]')) {
       const channel = item.dataset.channel;
-      const url = channel === 'whatsapp' ? whatsapp : settings?.[channel] || config.social?.[channel];
-      if (!url) continue;
+      const url = links[channel];
+      if (!url) {
+        if (channel !== 'max') continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = item.className;
+        button.dataset.channel = channel;
+        button.title = 'Скопировать номер для поиска в MAX';
+        button.append(...item.childNodes);
+        const status = document.createElement('span');
+        status.className = 'muted';
+        status.setAttribute('role', 'status');
+        item.replaceWith(button, status);
+        bindMaxPhone(button, status);
+        continue;
+      }
       const link = document.createElement('a');
       link.href = url;
       link.className = item.className;
@@ -136,32 +166,23 @@ window.GRANLES = Object.freeze({
       item.replaceWith(link);
     }
     const copy = select('[data-copy-phone]');
-    if (copy && (settings?.max || config.social?.max)) {
+    if (copy && maxUrl) {
       const max = document.createElement('a');
       max.className = copy.className;
-      max.href = settings?.max || config.social?.max;
+      max.href = maxUrl;
       max.textContent = 'Открыть MAX';
       copy.replaceWith(max);
     } else if (copy) {
-      copy.addEventListener('click', async () => {
-        const status = select('[data-copy-result]');
-        try {
-          await navigator.clipboard.writeText('+79950093945');
-          status.textContent = 'Номер скопирован.';
-        } catch {
-          status.textContent = 'Номер для MAX: +7 995 009-39-45';
-        }
-      });
+      bindMaxPhone(copy, select('[data-copy-result]'));
     }
     const host = select('[data-ecosystem-contact]');
-    const telegram = settings?.telegram || config.social?.telegram;
-    if (host && telegram) {
+    if (host) {
       for (const [label, start] of [
         ['Записаться в Telegram', 'website_consultation'], ['Обсудить проект в Telegram', 'website_project'],
       ]) {
         const link = document.createElement('a');
         link.className = 'btn outline';
-        link.href = telegram + '?start=' + start;
+        link.href = telegram + '?' + new URLSearchParams({start});
         link.textContent = label + ' ↗';
         host.append(link);
       }
